@@ -19,6 +19,10 @@ export class SmtpEmailSender implements EmailSender {
       port: config.get('SMTP_PORT'),
       secure: config.get('SMTP_SECURE'),
       auth: user ? { user, pass: config.get('SMTP_PASS') } : undefined,
+      // Fail in seconds, not minutes, when the host blocks or drops SMTP.
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 20_000,
     });
     this.from = config.get('MAIL_FROM');
   }

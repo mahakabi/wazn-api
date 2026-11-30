@@ -36,6 +36,8 @@ export const envSchema = z
     SMTP_USER: optionalString,
     SMTP_PASS: optionalString,
     MAIL_FROM: z.string().default('Wazn <no-reply@wazn.local>'),
+    /** Brevo API key: send over HTTPS instead of SMTP (needed where SMTP ports are blocked). */
+    BREVO_API_KEY: optionalString,
 
     WHATSAPP_TOKEN: optionalString,
     WHATSAPP_PHONE_ID: optionalString,
