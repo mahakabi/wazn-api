@@ -16,6 +16,7 @@ import { ConfirmBookingCodeUseCase } from '../application/confirm-booking-code.u
 import { VerifyBookingCodeUseCase } from '../application/verify-booking-code.use-case';
 import { type StaffBookingView } from '../domain/booking-views';
 import { StaffBookingDto } from './dto/booking-response.dto';
+import { FindByPhoneDto } from './dto/find-by-phone.dto';
 import { VerifyCodeDto } from './dto/verify-code.dto';
 
 /** Gym portal front desk. Every staff role (owner, branch manager, front desk) can do this. */
@@ -42,6 +43,21 @@ export class GymCodesController {
     @Body() body: VerifyCodeDto,
   ): Promise<StaffBookingView> {
     return this.verifyCode.execute(caller.userId, body.code);
+  }
+
+  @Post('by-phone')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({
+    type: StaffBookingDto,
+    isArray: true,
+    description: "The member's paid, unused bookings at this gym (empty when none)",
+  })
+  @ApiUnprocessableEntityResponse({ type: ApiErrorDto, description: 'INVALID_PHONE' })
+  byPhone(
+    @CurrentUser() caller: AccessTokenClaims,
+    @Body() body: FindByPhoneDto,
+  ): Promise<StaffBookingView[]> {
+    return this.verifyCode.byPhone(caller.userId, body.phone);
   }
 
   @Post(':code/confirm')

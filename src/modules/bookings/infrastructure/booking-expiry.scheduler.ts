@@ -3,9 +3,9 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { ExpireOverdueBookingsUseCase } from '../application/expire-overdue-bookings.use-case';
 
 /**
- * Business rule #3: ISSUED → EXPIRED once the validity window passes. Reads already treat
- * overdue bookings as expired, so this only has to catch up the stored status. The update
- * is idempotent, so running on several instances is safe.
+ * Business rule #3: unpaid holds and unused paid codes expire (paid ones are refunded).
+ * Reads already treat overdue bookings as expired, so this only has to catch up the stored
+ * status and issue refunds. Runs every minute because the payment window is short.
  */
 @Injectable()
 export class BookingExpiryScheduler {
@@ -13,7 +13,7 @@ export class BookingExpiryScheduler {
 
   constructor(private readonly expireOverdue: ExpireOverdueBookingsUseCase) {}
 
-  @Cron(CronExpression.EVERY_10_MINUTES)
+  @Cron(CronExpression.EVERY_MINUTE)
   async run(): Promise<void> {
     const expired = await this.expireOverdue.execute();
     if (expired > 0) {

@@ -1,8 +1,13 @@
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { SETTING_DEFAULTS } from '../src/modules/settings/domain/setting-defaults';
-import { PrismaClient, Role } from '../src/generated/prisma/client';
+import { SettingKey } from '../src/modules/settings/domain/setting-key';
+import { PostType, PrismaClient, Role } from '../src/generated/prisma/client';
 import { SEED_GYMS, SEED_USERS, type SeedBranch, type SeedUser } from './seed-data';
+import { seedBusiness } from './seed-business';
+import { seedDemoActivity } from './seed-demo';
+import { seedReal } from './seed-real';
+import { SEED_PROFILES } from './seed-social';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const daysFromNow = (days: number): Date => new Date(Date.now() + days * DAY_MS);
@@ -23,6 +28,7 @@ async function seedBranch(gymId: string, branch: SeedBranch): Promise<void> {
   const data = {
     gymId,
     district: branch.district,
+    city: branch.city ?? 'Riyadh',
     gender: branch.gender,
     lat: branch.lat,
     lng: branch.lng,
@@ -130,10 +136,53 @@ async function seedUsers(): Promise<void> {
   }
 }
 
+async function seedProfiles(): Promise<void> {
+  const now = Date.now();
+  for (const profile of SEED_PROFILES) {
+    await prisma.gym.update({
+      where: { id: profile.gymId },
+      data: {
+        brandColor: profile.brandColor,
+        instagram: profile.instagram,
+        bioEn: profile.bioEn,
+        bioAr: profile.bioAr,
+        coverUrl: `/media/covers/${profile.slug}.jpg`,
+      },
+    });
+    for (const post of profile.posts) {
+      const id = `seed_post_${profile.slug}_${post.slug}`;
+      const base = `/media/posts/${profile.slug}-${post.slug}`;
+      const data = {
+        gymId: profile.gymId,
+        type: post.type,
+        mediaUrl: post.type === PostType.REEL ? `${base}.mp4` : `${base}.jpg`,
+        thumbnailUrl: post.type === PostType.REEL ? `${base}.jpg` : null,
+        captionEn: post.captionEn,
+        captionAr: post.captionAr,
+        views: post.views,
+        publishedAt: new Date(now - post.daysAgo * DAY_MS),
+      };
+      await prisma.gymPost.upsert({ where: { id }, create: { id, ...data }, update: data });
+    }
+  }
+}
+
 async function main(): Promise<void> {
   await seedSettings();
   await seedGyms();
+  await seedProfiles();
   await seedUsers();
+  const commission = await prisma.setting.findUnique({
+    where: { key: SettingKey.DefaultCommission },
+  });
+  await seedDemoActivity(
+    prisma,
+    commission?.value ?? SETTING_DEFAULTS[SettingKey.DefaultCommission],
+  );
+  await seedBusiness(prisma);
+  // fixtures: the full test dataset (e2e tests need it). real: the shared site (default).
+  const dataset = (process.env.SEED_DATASET ?? 'real').trim().toLowerCase();
+  if (dataset !== 'fixtures') await seedReal(prisma);
   const [gyms, branches, plans, offers] = await Promise.all([
     prisma.gym.count(),
     prisma.branch.count(),

@@ -2,18 +2,25 @@ import {
   type BookingPlace,
   type BookingRecord,
   type Confirmation,
+  type CouponChange,
   type NewBooking,
+  type PaymentCapture,
   type StaffBookingRecord,
+  amountDue,
 } from '../../domain/booking-record';
+import { type BookingStatus } from '../../domain/booking-status';
 import {
   type BookingRepository,
   type CreateBookingResult,
+  type ExpiryResult,
 } from '../../domain/ports/booking-repository';
 
 interface Row extends StaffBookingRecord {
   commission: string | null;
   confirmedBy: string | null;
 }
+
+const OPEN: readonly BookingStatus[] = ['PENDING_PAYMENT', 'ISSUED'];
 
 export class InMemoryBookingRepository implements BookingRepository {
   readonly rows: Row[] = [];
@@ -33,9 +40,16 @@ export class InMemoryBookingRepository implements BookingRepository {
       ...booking,
       id: `b${this.rows.length + 1}`,
       planMonths: 3,
-      status: 'ISSUED',
+      couponId: null,
+      couponCode: null,
+      discount: 0,
+      status: 'PENDING_PAYMENT',
       createdAt: new Date(),
       confirmedAt: null,
+      paidAt: null,
+      paymentMethod: null,
+      paymentRef: null,
+      refundedAt: null,
       place: this.place,
       memberFirstName: this.member.name,
       memberPhone: this.member.phone,
@@ -52,7 +66,7 @@ export class InMemoryBookingRepository implements BookingRepository {
       (candidate) =>
         candidate.userId === userId &&
         candidate.planId === planId &&
-        candidate.status === 'ISSUED' &&
+        OPEN.includes(candidate.status) &&
         candidate.expiresAt > now,
     );
     return Promise.resolve(row ?? null);
@@ -72,13 +86,52 @@ export class InMemoryBookingRepository implements BookingRepository {
     return Promise.resolve(this.rows.find((row) => row.code === code) ?? null);
   }
 
-  cancel(bookingId: string, now: Date): Promise<boolean> {
-    return Promise.resolve(this.transition(bookingId, now, { status: 'CANCELLED' }));
+  findPaidByPhone(phone: string, now: Date): Promise<StaffBookingRecord[]> {
+    return Promise.resolve(
+      this.rows.filter(
+        (row) =>
+          row.memberPhone === phone &&
+          row.status === 'ISSUED' &&
+          row.expiresAt.getTime() > now.getTime(),
+      ),
+    );
+  }
+
+  markPaid(capture: PaymentCapture): Promise<boolean> {
+    return Promise.resolve(
+      this.transition(capture.bookingId, capture.at, ['PENDING_PAYMENT'], {
+        status: 'ISSUED',
+        paidAt: capture.at,
+        paymentMethod: capture.method,
+        paymentRef: capture.reference,
+        expiresAt: capture.validUntil,
+      }),
+    );
+  }
+
+  /** Coupon codes by id, so views show the code the member typed. */
+  readonly couponCodes = new Map<string, string>();
+
+  setCoupon(change: CouponChange): Promise<boolean> {
+    return Promise.resolve(
+      this.transition(change.bookingId, change.at, ['PENDING_PAYMENT'], {
+        couponId: change.couponId,
+        couponCode:
+          change.couponId === null ? null : (this.couponCodes.get(change.couponId) ?? null),
+        discount: change.discount,
+      }),
+    );
+  }
+
+  cancel(bookingId: string, now: Date, refundedAt: Date | null): Promise<boolean> {
+    return Promise.resolve(
+      this.transition(bookingId, now, OPEN, { status: 'CANCELLED', refundedAt }),
+    );
   }
 
   confirm(confirmation: Confirmation): Promise<boolean> {
     return Promise.resolve(
-      this.transition(confirmation.bookingId, confirmation.at, {
+      this.transition(confirmation.bookingId, confirmation.at, ['ISSUED'], {
         status: 'CONFIRMED',
         confirmedAt: confirmation.at,
         confirmedBy: confirmation.staffId,
@@ -87,20 +140,33 @@ export class InMemoryBookingRepository implements BookingRepository {
     );
   }
 
-  expireOverdue(now: Date): Promise<number> {
-    let count = 0;
+  expireOverdue(now: Date): Promise<ExpiryResult> {
+    let expired = 0;
+    const refunds: { bookingId: string; paymentRef: string; amount: number }[] = [];
     this.rows.forEach((row, index) => {
-      if (row.status === 'ISSUED' && row.expiresAt <= now) {
-        this.rows[index] = { ...row, status: 'EXPIRED' };
-        count += 1;
+      if (!OPEN.includes(row.status) || row.expiresAt > now) return;
+      const paymentRef = row.status === 'ISSUED' ? row.paymentRef : null;
+      this.rows[index] = {
+        ...row,
+        status: 'EXPIRED',
+        refundedAt: paymentRef === null ? null : now,
+      };
+      if (paymentRef !== null) {
+        refunds.push({ bookingId: row.id, paymentRef, amount: amountDue(row) });
       }
+      expired += 1;
     });
-    return Promise.resolve(count);
+    return Promise.resolve({ expired, refunds });
   }
 
-  private transition(id: string, now: Date, changes: Partial<Row>): boolean {
+  private transition(
+    id: string,
+    now: Date,
+    from: readonly BookingStatus[],
+    changes: Partial<Row>,
+  ): boolean {
     const index = this.rows.findIndex(
-      (row) => row.id === id && row.status === 'ISSUED' && row.expiresAt > now,
+      (row) => row.id === id && from.includes(row.status) && row.expiresAt > now,
     );
     const row = this.rows[index];
     if (row === undefined) return false;

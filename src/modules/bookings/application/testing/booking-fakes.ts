@@ -1,3 +1,10 @@
+import {
+  type ChargeRequest,
+  type ChargeResult,
+  type PaymentGateway,
+  type HostedCheckout,
+  type HostedPayment,
+} from '../../domain/ports/payment-gateway';
 import { type AppSettings } from '../../../settings/domain/app-settings';
 import { type SettingsReader } from '../../../settings/domain/settings-reader';
 import { type BookablePlan } from '../../domain/bookable-plan';
@@ -57,5 +64,33 @@ export class ScriptedCodeGenerator implements BookingCodeGenerator {
     const next = this.suffixes.shift();
     if (next === undefined) throw new Error('No more scripted codes');
     return BookingCode.fromSuffix(next);
+  }
+}
+
+/** Records charges and refunds; declines when [declineNext] is set. */
+export class FakePaymentGateway implements PaymentGateway {
+  readonly charges: ChargeRequest[] = [];
+  readonly refunds: { paymentRef: string; amount: number }[] = [];
+  declineNext = false;
+  hostedCheckout: HostedCheckout | null = null;
+  /** Payments the hosted form "made", by id. */
+  readonly hosted = new Map<string, HostedPayment>();
+
+  findPayment(paymentId: string): Promise<HostedPayment | null> {
+    return Promise.resolve(this.hosted.get(paymentId) ?? null);
+  }
+
+  charge(request: ChargeRequest): Promise<ChargeResult> {
+    this.charges.push(request);
+    if (this.declineNext) {
+      this.declineNext = false;
+      return Promise.resolve({ approved: false, reason: 'card_declined' });
+    }
+    return Promise.resolve({ approved: true, paymentRef: `pay_${this.charges.length}` });
+  }
+
+  refund(paymentRef: string, amount: number): Promise<void> {
+    this.refunds.push({ paymentRef, amount });
+    return Promise.resolve();
   }
 }

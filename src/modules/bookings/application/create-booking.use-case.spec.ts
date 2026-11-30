@@ -9,7 +9,6 @@ import {
   ScriptedCodeGenerator,
   StubBookablePlanReader,
   StubMemberContactReader,
-  StubSettingsReader,
 } from './testing/booking-fakes';
 import { InMemoryBookingRepository } from './testing/in-memory-booking.repository';
 
@@ -36,6 +35,8 @@ function bookable(overrides: Partial<BookablePlan> = {}): BookablePlan {
       freezeDays: 7,
       refundDays: 3,
       verifiedAt: new Date(NOW.getTime() - DAY),
+      sourceUrl: null,
+      termsKnown: true,
       offers: [
         {
           id: 'offer1',
@@ -63,27 +64,22 @@ describe('CreateBookingUseCase', () => {
     members = new StubMemberContactReader({ phone: '+966501234567' });
     bookings = new InMemoryBookingRepository(PLACE, { name: 'Sara', phone: '+966501234567' });
     codes = new ScriptedCodeGenerator(['7K42', '8M3P']);
-    useCase = new CreateBookingUseCase(
-      plans,
-      members,
-      bookings,
-      codes,
-      new StubSettingsReader(),
-      new FixedClock(NOW),
-    );
+    useCase = new CreateBookingUseCase(plans, members, bookings, codes, new FixedClock(NOW));
   });
 
-  it('locks the live offer price and issues a 7-day code', async () => {
+  it('locks the live offer price and joining fee, held 15 minutes for payment', async () => {
     const booking = await useCase.execute('user1', 'plan3');
 
     expect(booking).toMatchObject({
       code: 'WZ-7K42',
-      qrPayload: 'WZ-7K42',
-      status: 'ISSUED',
+      status: 'PENDING_PAYMENT',
       lockedPrice: 599,
+      joiningFee: 150,
+      totalAmount: 749,
       offerApplied: true,
+      paidAt: null,
     });
-    expect(booking.expiresAt.toISOString()).toBe('2026-11-25T12:00:00.000Z');
+    expect(booking.expiresAt.toISOString()).toBe('2026-11-18T12:15:00.000Z');
   });
 
   it('locks the regular price when no offer is live', async () => {

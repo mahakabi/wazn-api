@@ -1,7 +1,7 @@
 import { Gender, GymStatus, StaffRole } from '../src/generated/prisma/client';
 
 /**
- * Deterministic sample data for local development: 5 gyms across Riyadh districts.
+ * Deterministic sample data for local development: 7 gyms / 9 branches across north Riyadh.
  * Stable ids make the seed idempotent (safe to run repeatedly).
  */
 
@@ -30,6 +30,8 @@ export interface SeedOffer {
 export interface SeedBranch {
   id: string;
   district: string;
+  /** Defaults to Riyadh. */
+  city?: string;
   gender: Gender;
   lat: number;
   lng: number;
@@ -226,6 +228,154 @@ export const SEED_GYMS: SeedGym[] = [
       },
     ],
   },
+  {
+    id: 'seed_gym_summit',
+    nameEn: 'Summit Gym',
+    nameAr: 'سميت جيم',
+    status: GymStatus.PARTNER,
+    branches: [
+      {
+        id: 'seed_branch_summit_sahafa',
+        district: 'Al Sahafa',
+        gender: Gender.MIXED,
+        lat: 24.802,
+        lng: 46.645,
+        plans: standardPlans(329, { joiningFee: 0, renewalUplift: 1.05, verifiedDaysAgo: 3 }),
+        offers: [
+          {
+            months: 6,
+            title: 'Half year, joining fee waived',
+            price: 1499,
+            status: 'LIVE',
+            source: 'instagram',
+            confidence: 'high',
+            startsInDays: -2,
+            endsInDays: 2,
+          },
+        ],
+      },
+      {
+        id: 'seed_branch_summit_aqiq',
+        district: 'Al Aqiq',
+        gender: Gender.MIXED,
+        lat: 24.776,
+        lng: 46.63,
+        plans: standardPlans(309, { joiningFee: 0, renewalUplift: 1.05, verifiedDaysAgo: 9 }),
+        offers: [],
+      },
+    ],
+  },
+  {
+    id: 'seed_gym_nour',
+    nameEn: 'Nour Wellness',
+    nameAr: 'نور ويلنس',
+    status: GymStatus.PARTNER,
+    branches: [
+      {
+        id: 'seed_branch_nour_yasmin',
+        district: 'Al Yasmin',
+        gender: Gender.WOMEN,
+        lat: 24.833,
+        lng: 46.656,
+        plans: standardPlans(389, { joiningFee: 150, renewalUplift: 1.1, verifiedDaysAgo: 1 }),
+        offers: [
+          {
+            months: 3,
+            title: 'Ramadan ready',
+            price: 899,
+            status: 'LIVE',
+            source: 'portal',
+            startsInDays: -1,
+            endsInDays: 10,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'seed_gym_tide',
+    nameEn: 'Tide Fitness',
+    nameAr: 'تايد فتنس',
+    status: GymStatus.PARTNER,
+    branches: [
+      {
+        id: 'seed_branch_tide_rawdah',
+        district: 'Al Rawdah',
+        city: 'Jeddah',
+        gender: Gender.MIXED,
+        lat: 21.5636,
+        lng: 39.1543,
+        plans: standardPlans(289, { joiningFee: 150, renewalUplift: 1.1, verifiedDaysAgo: 3 }),
+        offers: [
+          {
+            months: 6,
+            title: '6 months — summer by the sea',
+            price: 1299,
+            status: 'LIVE',
+            source: 'portal',
+            startsInDays: -5,
+            endsInDays: 25,
+          },
+        ],
+      },
+      {
+        id: 'seed_branch_tide_shati',
+        district: 'Al Shati',
+        city: 'Jeddah',
+        gender: Gender.WOMEN,
+        lat: 21.595,
+        lng: 39.108,
+        plans: standardPlans(309, { joiningFee: 150, renewalUplift: 1.1, verifiedDaysAgo: 6 }),
+        offers: [],
+      },
+    ],
+  },
+  {
+    id: 'seed_gym_coral',
+    nameEn: 'Coral Ladies Club',
+    nameAr: 'نادي كورال',
+    status: GymStatus.LISTED,
+    branches: [
+      {
+        id: 'seed_branch_coral_zahra',
+        district: 'Al Zahra',
+        city: 'Jeddah',
+        gender: Gender.WOMEN,
+        lat: 21.59,
+        lng: 39.14,
+        plans: standardPlans(370, { joiningFee: 200, renewalUplift: 1.05, verifiedDaysAgo: 15 }),
+        offers: [],
+      },
+    ],
+  },
+  {
+    id: 'seed_gym_gulf',
+    nameEn: 'Gulf Strength',
+    nameAr: 'قلف سترينث',
+    status: GymStatus.PARTNER,
+    branches: [
+      {
+        id: 'seed_branch_gulf_olaya',
+        district: 'Al Olaya',
+        city: 'Al Khobar',
+        gender: Gender.MEN,
+        lat: 26.279,
+        lng: 50.2083,
+        plans: standardPlans(249, { joiningFee: 100, renewalUplift: 1.15, verifiedDaysAgo: 5 }),
+        offers: [],
+      },
+      {
+        id: 'seed_branch_gulf_faisaliyah',
+        district: 'Al Faisaliyah',
+        city: 'Dammam',
+        gender: Gender.MIXED,
+        lat: 26.42,
+        lng: 50.07,
+        plans: standardPlans(229, { joiningFee: 100, renewalUplift: 1.15, verifiedDaysAgo: 9 }),
+        offers: [],
+      },
+    ],
+  },
 ];
 
 export const SEED_USERS: SeedUser[] = [
@@ -260,6 +410,54 @@ export const SEED_USERS: SeedUser[] = [
       role: StaffRole.FRONT_DESK,
       branchId: 'seed_branch_pulse_malqa',
     },
+  },
+  {
+    id: 'seed_user_lumina_owner',
+    email: 'owner@lumina.test',
+    phone: '+966500000005',
+    name: 'Lumina Owner',
+    role: 'GYM_STAFF',
+    staff: { gymId: 'seed_gym_lumina', role: StaffRole.OWNER },
+  },
+  {
+    id: 'seed_user_flow_owner',
+    email: 'owner@flow.test',
+    phone: '+966500000006',
+    name: 'Flow Owner',
+    role: 'GYM_STAFF',
+    staff: { gymId: 'seed_gym_flow', role: StaffRole.OWNER },
+  },
+  {
+    id: 'seed_user_summit_owner',
+    email: 'owner@summit.test',
+    phone: '+966500000007',
+    name: 'Summit Owner',
+    role: 'GYM_STAFF',
+    staff: { gymId: 'seed_gym_summit', role: StaffRole.OWNER },
+  },
+  {
+    id: 'seed_user_nour_owner',
+    email: 'owner@nour.test',
+    phone: '+966500000008',
+    name: 'Nour Owner',
+    role: 'GYM_STAFF',
+    staff: { gymId: 'seed_gym_nour', role: StaffRole.OWNER },
+  },
+  {
+    id: 'seed_user_tide_owner',
+    email: 'owner@tide.test',
+    phone: '+966500000011',
+    name: 'Tide Owner',
+    role: 'GYM_STAFF',
+    staff: { gymId: 'seed_gym_tide', role: StaffRole.OWNER },
+  },
+  {
+    id: 'seed_user_gulf_owner',
+    email: 'owner@gulf.test',
+    phone: '+966500000012',
+    name: 'Gulf Owner',
+    role: 'GYM_STAFF',
+    staff: { gymId: 'seed_gym_gulf', role: StaffRole.OWNER },
   },
   {
     id: 'seed_user_member',

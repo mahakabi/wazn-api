@@ -1,7 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { CLOCK, type Clock } from '../../../common/domain/clock';
 import { effectivePrice, liveOfferOf } from '../../catalog/domain/plan-pricing';
-import { SETTINGS_READER, type SettingsReader } from '../../settings/domain/settings-reader';
 import { toMemberBookingView } from '../domain/booking-view-builder';
 import { type MemberBookingView } from '../domain/booking-views';
 import { ActiveBookingExistsError } from '../domain/errors/active-booking-exists.error';
@@ -22,13 +21,16 @@ import {
   type MemberContactReader,
 } from '../domain/ports/member-contact-reader';
 
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const MS_PER_MINUTE = 60 * 1000;
+/** How long the price is held while the member pays. */
+export const PAYMENT_WINDOW_MINUTES = 15;
 /** ~1M codes; a few retries make a collision failure practically impossible. */
 const MAX_CODE_ATTEMPTS = 5;
 
 /**
- * Book = lock today's price (business rule #1) and issue a WZ-XXXX code valid for
- * `code_validity_days`. The member pays at the gym.
+ * Book = lock today's price and joining fee (business rule #1) and hold them for
+ * [PAYMENT_WINDOW_MINUTES] while the member pays in the app. Paying issues the WZ-XXXX
+ * code (see PayBookingUseCase).
  */
 @Injectable()
 export class CreateBookingUseCase {
@@ -37,7 +39,6 @@ export class CreateBookingUseCase {
     @Inject(MEMBER_CONTACT_READER) private readonly members: MemberContactReader,
     @Inject(BOOKING_REPOSITORY) private readonly bookings: BookingRepository,
     @Inject(BOOKING_CODE_GENERATOR) private readonly codes: BookingCodeGenerator,
-    @Inject(SETTINGS_READER) private readonly settings: SettingsReader,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -53,8 +54,7 @@ export class CreateBookingUseCase {
     const active = await this.bookings.findActive(userId, planId, now);
     if (active !== null) throw new ActiveBookingExistsError(active.id);
 
-    const { codeValidityDays } = await this.settings.get();
-    const expiresAt = new Date(now.getTime() + codeValidityDays * MS_PER_DAY);
+    const expiresAt = new Date(now.getTime() + PAYMENT_WINDOW_MINUTES * MS_PER_MINUTE);
     // The price is copied now; later price or offer changes never touch this booking.
     const lockedPrice = effectivePrice(bookable.plan, now);
     const offerId = liveOfferOf(bookable.plan, now)?.id ?? null;
@@ -66,6 +66,7 @@ export class CreateBookingUseCase {
         planId,
         offerId,
         lockedPrice,
+        joiningFee: bookable.plan.joiningFee,
         expiresAt,
       });
       if ('created' in result) {

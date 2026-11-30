@@ -36,4 +36,28 @@ describe('validateEnv', () => {
   it('reports every missing required variable at once', () => {
     expect(() => validateEnv({})).toThrow(/DATABASE_URL[\s\S]*REDIS_URL[\s\S]*JWT_ACCESS_SECRET/);
   });
+
+  it('accepts a demo sign-in code outside production only', () => {
+    expect(validateEnv({ ...validEnv, DEMO_OTP_CODE: '123456' }).DEMO_OTP_CODE).toBe('123456');
+    expect(() => validateEnv({ ...validEnv, DEMO_OTP_CODE: '12ab' })).toThrow('DEMO_OTP_CODE');
+    expect(() =>
+      validateEnv({ ...validEnv, NODE_ENV: 'production', DEMO_OTP_CODE: '123456' }),
+    ).toThrow('DEMO_OTP_CODE');
+  });
+
+  it('treats an empty demo code as not set', () => {
+    expect(
+      validateEnv({ ...validEnv, NODE_ENV: 'production', DEMO_OTP_CODE: '' }).DEMO_OTP_CODE,
+    ).toBe(undefined);
+  });
+
+  it('allows the demo code on a production server marked as a demo deployment', () => {
+    const env = validateEnv({
+      ...validEnv,
+      NODE_ENV: 'production',
+      DEMO_DEPLOYMENT: 'true',
+      DEMO_OTP_CODE: '123456',
+    });
+    expect(env.DEMO_OTP_CODE).toBe('123456');
+  });
 });

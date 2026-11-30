@@ -44,6 +44,8 @@ export class PrismaBookablePlanReader implements BookablePlanReader {
         freezeDays: row.freezeDays,
         refundDays: row.refundDays,
         verifiedAt: row.verifiedAt,
+        sourceUrl: row.sourceUrl,
+        termsKnown: row.termsKnown,
         offers: row.offers.map((offer) => ({
           id: offer.id,
           title: offer.title,

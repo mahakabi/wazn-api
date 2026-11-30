@@ -24,6 +24,10 @@ export interface CatalogPlan {
   readonly freezeDays: number;
   readonly refundDays: number;
   readonly verifiedAt: Date;
+  /** Public page the price was read from; null when the gym gave it. */
+  readonly sourceUrl: string | null;
+  /** False when only the price is known (fees and terms unconfirmed). */
+  readonly termsKnown: boolean;
   readonly offers: readonly CatalogOffer[];
 }
 
@@ -32,6 +36,8 @@ export interface CatalogGym {
   readonly nameEn: string;
   readonly nameAr: string;
   readonly status: GymStatus;
+  /** The gym's own colour (#RRGGBB), used for its avatar and its cover when it has no photo. */
+  readonly brandColor?: string | null;
 }
 
 export interface CatalogBranch {
@@ -43,5 +49,9 @@ export interface CatalogBranch {
   readonly lat: number;
   readonly lng: number;
   readonly photos: readonly string[];
+  /** Linked to Google Places: real photos are available. */
+  readonly placeId: string | null;
   readonly plans: readonly CatalogPlan[];
+  /** The gym's own cover: a branch with no photo of its own shows it, as the gym page does. */
+  readonly gymCoverUrl?: string | null;
 }

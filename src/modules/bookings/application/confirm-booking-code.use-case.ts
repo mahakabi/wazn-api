@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { CLOCK, type Clock } from '../../../common/domain/clock';
 import { SETTINGS_READER, type SettingsReader } from '../../settings/domain/settings-reader';
+import { netPrice } from '../domain/booking-record';
 import { effectiveStatus } from '../domain/booking-status';
 import { toStaffBookingView } from '../domain/booking-view-builder';
 import { type StaffBookingView } from '../domain/booking-views';
@@ -10,9 +11,9 @@ import { assertIssued } from './assert-issued';
 import { StaffBookingLookup } from './staff-booking-lookup';
 
 /**
- * Front desk step 2, after the member paid at the gym. Confirms in one conditional write:
+ * Front desk step 2: check-in of a booking already paid in the app. One conditional write:
  * the booking must still be ISSUED and unexpired. Commission (rule #4) = locked price ×
- * the gym's rate, or the default rate.
+ * the gym's rate (on the price after the coupon), or the default rate.
  */
 @Injectable()
 export class ConfirmBookingCodeUseCase {
@@ -32,7 +33,7 @@ export class ConfirmBookingCodeUseCase {
     const confirmed = await this.bookings.confirm({
       bookingId: booking.id,
       staffId: membership.staffId,
-      commission: CommissionRate.parse(rate).commissionFor(booking.lockedPrice),
+      commission: CommissionRate.parse(rate).commissionFor(netPrice(booking)),
       at: now,
     });
     if (!confirmed) {

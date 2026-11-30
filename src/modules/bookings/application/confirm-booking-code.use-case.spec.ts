@@ -3,11 +3,17 @@ import { BookingAlreadyConfirmedError } from '../domain/errors/booking-already-c
 import { BookingCancelledError } from '../domain/errors/booking-cancelled.error';
 import { BookingExpiredError } from '../domain/errors/booking-expired.error';
 import { BookingNotFoundError } from '../domain/errors/booking-not-found.error';
+import { BookingNotPaidError } from '../domain/errors/booking-not-paid.error';
 import { NotGymStaffError } from '../domain/errors/not-gym-staff.error';
 import { CancelBookingUseCase } from './cancel-booking.use-case';
 import { ConfirmBookingCodeUseCase } from './confirm-booking-code.use-case';
 import { StaffBookingLookup } from './staff-booking-lookup';
-import { StubSettingsReader, StubStaffDirectory } from './testing/booking-fakes';
+import {
+  FakePaymentGateway,
+  StubSettingsReader,
+  StubStaffDirectory,
+} from './testing/booking-fakes';
+import { InMemoryCouponLedger } from './testing/in-memory-coupon.ledger';
 import { InMemoryBookingRepository } from './testing/in-memory-booking.repository';
 import { VerifyBookingCodeUseCase } from './verify-booking-code.use-case';
 
@@ -28,7 +34,7 @@ describe('Front desk: verify + confirm', () => {
   let verify: VerifyBookingCodeUseCase;
   let confirm: ConfirmBookingCodeUseCase;
 
-  async function issue(gymRate: string | null = null): Promise<void> {
+  async function issue(gymRate: string | null = null, paid = true): Promise<void> {
     bookings = new InMemoryBookingRepository(
       PLACE,
       { name: 'Sara', phone: '+966501234412' },
@@ -40,8 +46,18 @@ describe('Front desk: verify + confirm', () => {
       planId: 'plan3',
       offerId: null,
       lockedPrice: 599,
+      joiningFee: 0,
       expiresAt: new Date(NOW.getTime() + 60_000),
     });
+    if (paid) {
+      await bookings.markPaid({
+        bookingId: 'b1',
+        method: 'MADA',
+        reference: 'pay_1',
+        at: NOW,
+        validUntil: new Date(NOW.getTime() + 60_000),
+      });
+    }
     const lookup = new StaffBookingLookup(bookings, staff);
     verify = new VerifyBookingCodeUseCase(lookup, clock);
     confirm = new ConfirmBookingCodeUseCase(lookup, bookings, settings, clock);
@@ -61,6 +77,7 @@ describe('Front desk: verify + confirm', () => {
       lockedPrice: 599,
       memberFirstName: 'Sara',
       memberMaskedPhone: '05XX XXX 412',
+      paidAmount: 599,
     });
   });
 
@@ -100,9 +117,24 @@ describe('Front desk: verify + confirm', () => {
   });
 
   it('cannot confirm a cancelled booking', async () => {
-    await new CancelBookingUseCase(bookings, clock).execute('member1', 'b1');
+    await new CancelBookingUseCase(
+      bookings,
+      new FakePaymentGateway(),
+      new InMemoryCouponLedger(),
+      clock,
+    ).execute('member1', 'b1');
 
     await expect(confirm.execute('desk', 'WZ-7K42')).rejects.toBeInstanceOf(BookingCancelledError);
+  });
+
+  it('refuses a code that was never paid', async () => {
+    await issue(null, false);
+
+    await expect(confirm.execute('desk', 'WZ-7K42')).rejects.toBeInstanceOf(BookingNotPaidError);
+    await expect(verify.execute('desk', 'WZ-7K42')).resolves.toMatchObject({
+      status: 'PENDING_PAYMENT',
+      paidAmount: null,
+    });
   });
 
   it("hides other branches' codes as not found", async () => {
@@ -115,5 +147,27 @@ describe('Front desk: verify + confirm', () => {
     staff.memberships = [];
 
     await expect(verify.execute('desk', 'WZ-7K42')).rejects.toBeInstanceOf(NotGymStaffError);
+  });
+
+  describe('by mobile number', () => {
+    it("finds the member's paid booking from the number they say", async () => {
+      await expect(verify.byPhone('desk', '0501234412')).resolves.toMatchObject([
+        { code: 'WZ-7K42', status: 'ISSUED', memberFirstName: 'Sara' },
+      ]);
+    });
+
+    it('accepts any common spelling of the number', async () => {
+      await expect(verify.byPhone('desk', '+966 50 123 4412')).resolves.toHaveLength(1);
+    });
+
+    it('leaves out unpaid bookings and other gyms', async () => {
+      await issue(null, false);
+      await expect(verify.byPhone('desk', '0501234412')).resolves.toEqual([]);
+
+      await issue();
+      staff = new StubStaffDirectory([{ staffId: 'staff2', gymId: 'gym2', branchId: null }]);
+      verify = new VerifyBookingCodeUseCase(new StaffBookingLookup(bookings, staff), clock);
+      await expect(verify.byPhone('desk', '0501234412')).resolves.toEqual([]);
+    });
   });
 });

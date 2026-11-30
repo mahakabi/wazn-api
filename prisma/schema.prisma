@@ -45,16 +45,33 @@ enum OfferStatus {
 }
 
 enum BookingStatus {
+  PENDING_PAYMENT
   ISSUED
   CONFIRMED
   EXPIRED
   CANCELLED
 }
 
+enum PaymentMethod {
+  MADA
+  APPLE_PAY
+  CARD
+}
+
 enum AlertMode {
   BELOW_PRICE
   ANY_OFFER
   OFF
+}
+
+enum PostType {
+  REEL
+  PHOTO
+}
+
+enum CouponKind {
+  PERCENT
+  AMOUNT
 }
 
 enum InvoiceStatus {
@@ -84,6 +101,7 @@ model User {
   saved         SavedGym[]
   reports       Report[]
   refreshTokens RefreshToken[]
+  following     GymFollow[]
 
   @@map("users")
 }
@@ -95,11 +113,23 @@ model Gym {
   status         GymStatus @default(LISTED)
   commissionRate Decimal?  @map("commission_rate") @db.Decimal(4, 3) // null = use default_commission setting
   crNumber       String?   @map("cr_number")
+  // Public profile (marketing): shown on the gym page in the app.
+  brandColor     String?   @map("brand_color") // #RRGGBB
+  logoUrl        String?   @map("logo_url")
+  coverUrl       String?   @map("cover_url")
+  bioEn          String?   @map("bio_en")
+  bioAr          String?   @map("bio_ar")
+  instagram      String? // handle without @
+  website        String?
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
   branches       Branch[]
   staff          Staff[]
   invoices       Invoice[]
+  posts          GymPost[]
+  followers      GymFollow[]
+  dailyStats     GymDailyStat[]
+  coupons        Coupon[]
 
   @@index([status])
   @@map("gyms")
@@ -117,6 +147,9 @@ model Branch {
   /// Generated from lat/lng in SQL (see migration). Read-only; used by ST_DWithin with a GiST index.
   location  Unsupported("geography(Point,4326)")?
   photos    String[]
+  /// Google Places id: real address, exact location and licensed photos (shown with attribution).
+  placeId   String?                               @map("place_id")
+  address   String?
   createdAt DateTime                              @default(now()) @map("created_at")
   updatedAt DateTime                              @updatedAt @map("updated_at")
   plans     Plan[]
@@ -140,6 +173,10 @@ model Plan {
   freezeDays   Int       @default(0) @map("freeze_days")
   refundDays   Int       @default(0) @map("refund_days")
   verifiedAt   DateTime  @map("verified_at")
+  /// Where the price was read (public page). Null = given by the gym itself.
+  sourceUrl    String?   @map("source_url")
+  /// False when only the price is known (joining fee, renewal, freeze, refund not confirmed).
+  termsKnown   Boolean   @default(true) @map("terms_known")
   createdAt    DateTime  @default(now()) @map("created_at")
   updatedAt    DateTime  @updatedAt @map("updated_at")
   offers       Offer[]
@@ -184,7 +221,17 @@ model Booking {
   offerId     String?       @map("offer_id")
   offer       Offer?        @relation(fields: [offerId], references: [id])
   lockedPrice Int           @map("locked_price")
+  // Gym coupon: [discount] SAR off the locked price, applied before payment.
+  couponId    String?       @map("coupon_id")
+  coupon      Coupon?       @relation(fields: [couponId], references: [id])
+  discount    Int           @default(0)
+  joiningFee  Int           @default(0) @map("joining_fee") // locked with the price, paid together
   commission  Decimal?      @db.Decimal(10, 2) // set on confirm
+  // In-app payment (mock gateway for now). Paid = ISSUED; refunded on cancel or expiry.
+  paidAt        DateTime?      @map("paid_at")
+  paymentMethod PaymentMethod? @map("payment_method")
+  paymentRef    String?        @map("payment_ref")
+  refundedAt    DateTime?      @map("refunded_at")
   status      BookingStatus @default(ISSUED)
   expiresAt   DateTime      @map("expires_at")
   confirmedAt DateTime?     @map("confirmed_at")
@@ -233,16 +280,90 @@ model SavedGym {
   @@map("saved_gyms")
 }
 
+/// A reel or photo a gym publishes to its profile.
+model GymPost {
+  id           String   @id @default(cuid())
+  gymId        String   @map("gym_id")
+  gym          Gym      @relation(fields: [gymId], references: [id])
+  type         PostType
+  mediaUrl     String   @map("media_url") // video for REEL, image for PHOTO
+  thumbnailUrl String?  @map("thumbnail_url") // poster frame for REEL
+  captionEn    String?  @map("caption_en")
+  captionAr    String?  @map("caption_ar")
+  views        Int      @default(0)
+  publishedAt  DateTime @default(now()) @map("published_at")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([gymId, publishedAt])
+  @@map("gym_posts")
+}
+
+model GymFollow {
+  userId    String   @map("user_id")
+  gymId     String   @map("gym_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  gym       Gym      @relation(fields: [gymId], references: [id])
+
+  @@id([userId, gymId])
+  @@index([gymId])
+  @@map("gym_follows")
+}
+
+/// Per-gym daily counters (Riyadh calendar day) for the portal's marketing analytics.
+model GymDailyStat {
+  gymId        String   @map("gym_id")
+  gym          Gym      @relation(fields: [gymId], references: [id])
+  day          DateTime @db.Date
+  profileViews Int      @default(0) @map("profile_views")
+  postViews    Int      @default(0) @map("post_views")
+
+  @@id([gymId, day])
+  @@map("gym_daily_stats")
+}
+
+enum PartnerRequestStatus {
+  NEW
+  CONTACTED
+  APPROVED
+  REJECTED
+}
+
+/// "Partner with Wazn" form on the website; reviewed by admin.
+model PartnerRequest {
+  id          String               @id @default(cuid())
+  gymName     String               @map("gym_name")
+  contactName String               @map("contact_name")
+  email       String
+  phone       String
+  city        String
+  branchCount Int                  @map("branch_count")
+  message     String?
+  status      PartnerRequestStatus @default(NEW)
+  gymId       String?              @map("gym_id") // set when approved
+  createdAt   DateTime             @default(now()) @map("created_at")
+
+  @@index([status, createdAt])
+  @@map("partner_requests")
+}
+
+/// Monthly payout statement: Wazn collects payments in the app and pays the gym
+/// [total] = sales − commission for the bookings checked in during [period].
 model Invoice {
-  id        String        @id @default(cuid())
-  gymId     String        @map("gym_id")
-  gym       Gym           @relation(fields: [gymId], references: [id])
-  period    String // YYYY-MM, e.g. 2026-11
-  total     Decimal       @db.Decimal(10, 2)
-  status    InvoiceStatus @default(DUE)
-  dueAt     DateTime      @map("due_at")
-  createdAt DateTime      @default(now()) @map("created_at")
-  bookings  Booking[]
+  id           String        @id @default(cuid())
+  gymId        String        @map("gym_id")
+  gym          Gym           @relation(fields: [gymId], references: [id])
+  period       String // YYYY-MM, e.g. 2026-11
+  bookingCount Int           @default(0) @map("booking_count")
+  sales        Decimal       @default(0) @db.Decimal(10, 2)
+  commission   Decimal       @default(0) @db.Decimal(10, 2)
+  total        Decimal       @db.Decimal(10, 2) // net payout to the gym
+  status       InvoiceStatus @default(DUE)
+  dueAt        DateTime      @map("due_at")
+  paidAt       DateTime?     @map("paid_at")
+  paymentRef   String?       @map("payment_ref") // bank transfer reference
+  createdAt    DateTime      @default(now()) @map("created_at")
+  bookings     Booking[]
 
   @@unique([gymId, period])
   @@map("invoices")
@@ -259,6 +380,7 @@ model Report {
   booking   Booking?   @relation(fields: [bookingId], references: [id])
   details   String
   resolved  Boolean    @default(false)
+  resolvedAt DateTime? @map("resolved_at")
   createdAt DateTime   @default(now()) @map("created_at")
 
   @@index([resolved, type, createdAt])
@@ -290,4 +412,94 @@ model Setting {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@map("settings")
+}
+
+/// A gym's discount code. Redemptions are counted when the booking is paid.
+model Coupon {
+  id             String     @id @default(cuid())
+  gymId          String     @map("gym_id")
+  gym            Gym        @relation(fields: [gymId], references: [id])
+  code           String // upper-case, A-Z 0-9
+  kind           CouponKind
+  value          Int // percent (1-90) or whole SAR
+  maxRedemptions Int?       @map("max_redemptions") // null = unlimited
+  redemptions    Int        @default(0)
+  startsAt       DateTime   @map("starts_at")
+  endsAt         DateTime   @map("ends_at")
+  active         Boolean    @default(true)
+  createdAt      DateTime   @default(now()) @map("created_at")
+  bookings       Booking[]
+
+  @@unique([gymId, code])
+  @@map("coupons")
+}
+
+enum DiscoveryKind {
+  NEW_GYM
+  OFFER
+  PRICE
+  COUPON
+}
+
+enum DiscoveryStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// One run of the AI discovery engine (nightly or "run now").
+model DiscoveryRun {
+  id         String      @id @default(cuid())
+  trigger    String // SCHEDULE | MANUAL
+  startedAt  DateTime    @default(now()) @map("started_at")
+  finishedAt DateTime?   @map("finished_at")
+  searches   Int         @default(0)
+  found      Int         @default(0)
+  added      Int         @default(0)
+  error      String?
+  /// Live activity: searches made, pages read, findings (append-only list of events).
+  log        Json        @default("[]")
+  items      Discovery[]
+
+  @@index([startedAt])
+  @@map("discovery_runs")
+}
+
+/// Something the AI found on the public web. Nothing goes live until an admin approves it.
+model Discovery {
+  id          String          @id @default(cuid())
+  runId       String          @map("run_id")
+  run         DiscoveryRun    @relation(fields: [runId], references: [id])
+  kind        DiscoveryKind
+  status      DiscoveryStatus @default(PENDING)
+  /// Same finding seen again (any status) is skipped, so rejected items never come back.
+  fingerprint String          @unique
+  gymId       String?         @map("gym_id")
+  planId      String?         @map("plan_id")
+  gymName     String          @map("gym_name")
+  gymNameAr   String?         @map("gym_name_ar")
+  city        String
+  district    String?
+  gender      Gender?
+  website     String?
+  months      Int?
+  price       Int?
+  wasPrice    Int?            @map("was_price")
+  title       String?
+  code        String?
+  couponKind  CouponKind?     @map("coupon_kind")
+  couponValue Int?            @map("coupon_value")
+  startsOn    String?         @map("starts_on")
+  endsOn      String?         @map("ends_on")
+  sourceUrl   String          @map("source_url")
+  evidence    String
+  confidence  String
+  issue       String?
+  createdAt   DateTime        @default(now()) @map("created_at")
+  reviewedAt  DateTime?       @map("reviewed_at")
+  reviewedBy  String?         @map("reviewed_by")
+  resultId    String?         @map("result_id")
+
+  @@index([status, createdAt])
+  @@map("discoveries")
 }

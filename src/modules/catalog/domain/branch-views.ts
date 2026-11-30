@@ -23,6 +23,8 @@ export interface PlanView {
   readonly verifiedAt: Date;
   readonly verifiedDaysAgo: number;
   readonly isPriceStale: boolean;
+  readonly sourceUrl: string | null;
+  readonly termsKnown: boolean;
   readonly offer: OfferView | null;
 }
 
@@ -35,6 +37,8 @@ export interface BranchSummary {
   readonly lat: number;
   readonly lng: number;
   readonly photo: string | null;
+  /** Real photos exist on Google Places (GET /gyms/:id/photos, /cover). */
+  readonly placeLinked: boolean;
   /** Set when the query had a location. */
   readonly distanceMeters: number | null;
   /** Booking (price lock) is only possible with partner gyms. */

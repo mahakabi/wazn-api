@@ -4,12 +4,16 @@ import { BookingStatus, Prisma } from '../../../generated/prisma/client';
 import {
   type BookingRecord,
   type Confirmation,
+  type CouponChange,
   type NewBooking,
+  type PaymentCapture,
   type StaffBookingRecord,
+  amountDue,
 } from '../domain/booking-record';
 import {
   type BookingRepository,
   type CreateBookingResult,
+  type ExpiryResult,
 } from '../domain/ports/booking-repository';
 import {
   bookingInclude,
@@ -19,6 +23,7 @@ import {
 } from './prisma-booking.mapper';
 
 const UNIQUE_VIOLATION = 'P2002';
+const OPEN = [BookingStatus.PENDING_PAYMENT, BookingStatus.ISSUED];
 
 @Injectable()
 export class PrismaBookingRepository implements BookingRepository {
@@ -26,7 +31,10 @@ export class PrismaBookingRepository implements BookingRepository {
 
   async create(booking: NewBooking): Promise<CreateBookingResult> {
     try {
-      const row = await this.prisma.booking.create({ data: booking, include: bookingInclude });
+      const row = await this.prisma.booking.create({
+        data: { ...booking, status: BookingStatus.PENDING_PAYMENT },
+        include: bookingInclude,
+      });
       return { created: toBookingRecord(row) };
     } catch (error) {
       if (
@@ -41,7 +49,7 @@ export class PrismaBookingRepository implements BookingRepository {
 
   async findActive(userId: string, planId: string, now: Date): Promise<BookingRecord | null> {
     const row = await this.prisma.booking.findFirst({
-      where: { userId, planId, status: BookingStatus.ISSUED, expiresAt: { gt: now } },
+      where: { userId, planId, status: { in: OPEN }, expiresAt: { gt: now } },
       include: bookingInclude,
     });
     return row ? toBookingRecord(row) : null;
@@ -72,10 +80,50 @@ export class PrismaBookingRepository implements BookingRepository {
     return row ? toStaffBookingRecord(row) : null;
   }
 
-  async cancel(bookingId: string, now: Date): Promise<boolean> {
+  async findPaidByPhone(phone: string, now: Date): Promise<StaffBookingRecord[]> {
+    const rows = await this.prisma.booking.findMany({
+      where: { user: { phone }, status: BookingStatus.ISSUED, expiresAt: { gt: now } },
+      include: staffBookingInclude,
+      orderBy: { createdAt: 'desc' },
+      take: 10,
+    });
+    return rows.map(toStaffBookingRecord);
+  }
+
+  async markPaid(capture: PaymentCapture): Promise<boolean> {
     const { count } = await this.prisma.booking.updateMany({
-      where: { id: bookingId, status: BookingStatus.ISSUED, expiresAt: { gt: now } },
-      data: { status: BookingStatus.CANCELLED },
+      where: {
+        id: capture.bookingId,
+        status: BookingStatus.PENDING_PAYMENT,
+        expiresAt: { gt: capture.at },
+      },
+      data: {
+        status: BookingStatus.ISSUED,
+        paidAt: capture.at,
+        paymentMethod: capture.method,
+        paymentRef: capture.reference,
+        expiresAt: capture.validUntil,
+      },
+    });
+    return count === 1;
+  }
+
+  async setCoupon(change: CouponChange): Promise<boolean> {
+    const { count } = await this.prisma.booking.updateMany({
+      where: {
+        id: change.bookingId,
+        status: BookingStatus.PENDING_PAYMENT,
+        expiresAt: { gt: change.at },
+      },
+      data: { couponId: change.couponId, discount: change.discount },
+    });
+    return count === 1;
+  }
+
+  async cancel(bookingId: string, now: Date, refundedAt: Date | null): Promise<boolean> {
+    const { count } = await this.prisma.booking.updateMany({
+      where: { id: bookingId, status: { in: OPEN }, expiresAt: { gt: now } },
+      data: { status: BookingStatus.CANCELLED, refundedAt },
     });
     return count === 1;
   }
@@ -99,11 +147,36 @@ export class PrismaBookingRepository implements BookingRepository {
     return count === 1;
   }
 
-  async expireOverdue(now: Date): Promise<number> {
-    const { count } = await this.prisma.booking.updateMany({
-      where: { status: BookingStatus.ISSUED, expiresAt: { lte: now } },
-      data: { status: BookingStatus.EXPIRED },
+  async expireOverdue(now: Date): Promise<ExpiryResult> {
+    return this.prisma.$transaction(async (tx) => {
+      const paid = await tx.booking.findMany({
+        where: { status: BookingStatus.ISSUED, expiresAt: { lte: now }, paymentRef: { not: null } },
+        select: {
+          id: true,
+          paymentRef: true,
+          lockedPrice: true,
+          joiningFee: true,
+          discount: true,
+        },
+      });
+      const { count } = await tx.booking.updateMany({
+        where: { status: { in: OPEN }, expiresAt: { lte: now } },
+        data: { status: BookingStatus.EXPIRED },
+      });
+      if (paid.length > 0) {
+        await tx.booking.updateMany({
+          where: { id: { in: paid.map((row) => row.id) } },
+          data: { refundedAt: now },
+        });
+      }
+      return {
+        expired: count,
+        refunds: paid.map((row) => ({
+          bookingId: row.id,
+          paymentRef: row.paymentRef ?? '',
+          amount: amountDue(row),
+        })),
+      };
     });
-    return count;
   }
 }

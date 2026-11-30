@@ -35,7 +35,7 @@ describe('Catalog (e2e)', () => {
     const response = await ctx
       .http()
       .get('/v1/branches/nearby')
-      .query({ ...MALQA, months: 3, hasOffer: true })
+      .query({ ...MALQA, months: 3, hasOffer: true, gender: 'MEN' })
       .expect(200);
     const branches = response.body as Summary[];
 

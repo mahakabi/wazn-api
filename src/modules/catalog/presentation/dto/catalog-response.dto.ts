@@ -8,6 +8,7 @@ export class GymDto {
   @ApiProperty() nameEn!: string;
   @ApiProperty() nameAr!: string;
   @ApiProperty({ enum: ['LISTED', 'PARTNER'] }) status!: string;
+  @ApiProperty({ type: String, nullable: true, required: false }) brandColor?: string | null;
 }
 
 export class OfferViewDto {
@@ -34,6 +35,10 @@ export class PlanViewDto {
   @ApiProperty({ type: String, format: 'date-time' }) verifiedAt!: Date;
   @ApiProperty() verifiedDaysAgo!: number;
   @ApiProperty({ description: 'Show "price may be outdated"' }) isPriceStale!: boolean;
+  @ApiProperty({ type: String, nullable: true, description: 'Public page the price was read from' })
+  sourceUrl!: string | null;
+  @ApiProperty({ description: 'False: fees, renewal, freeze and refund not confirmed' })
+  termsKnown!: boolean;
   @ApiProperty({ type: OfferViewDto, nullable: true }) offer!: OfferViewDto | null;
 }
 
@@ -46,6 +51,8 @@ export class BranchSummaryDto {
   @ApiProperty() lat!: number;
   @ApiProperty() lng!: number;
   @ApiProperty({ type: String, nullable: true }) photo!: string | null;
+  @ApiProperty({ description: 'Real photos available (GET /gyms/:id/photos)' })
+  placeLinked!: boolean;
   @ApiProperty({ type: Number, nullable: true }) distanceMeters!: number | null;
   @ApiProperty({ description: 'Partner gym: booking enabled' }) bookable!: boolean;
   @ApiProperty() hasOffer!: boolean;

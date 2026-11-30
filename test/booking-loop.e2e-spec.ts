@@ -11,15 +11,35 @@ interface Booking {
   code: string;
   status: string;
   lockedPrice: number;
+  totalAmount: number;
   offerApplied: boolean;
 }
 
-describe('Booking loop (e2e): book → verify → confirm', () => {
+const MADA = { method: 'MADA', cardNumber: '4111111111111111' };
+const DECLINED_CARD = { method: 'CARD', cardNumber: '4000000000000002' };
+
+describe('Booking loop (e2e): book → pay → verify → check in', () => {
   let ctx: E2eContext;
   let member: string;
   let desk: string;
 
   const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+  async function bookAndPay(planId: string): Promise<Booking> {
+    const created = await ctx
+      .http()
+      .post('/v1/bookings')
+      .set(auth(member))
+      .send({ planId })
+      .expect(201);
+    const paid = await ctx
+      .http()
+      .post(`/v1/bookings/${(created.body as Booking).id}/pay`)
+      .set(auth(member))
+      .send(MADA)
+      .expect(200);
+    return paid.body as Booking;
+  }
 
   beforeAll(async () => {
     ctx = await E2eContext.start();
@@ -42,16 +62,49 @@ describe('Booking loop (e2e): book → verify → confirm', () => {
     }
   });
 
-  it('locks the offer price, then the front desk confirms and commission is recorded', async () => {
+  it('locks the offer price, takes payment, then the front desk checks in and commission is recorded', async () => {
     const created = await ctx
       .http()
       .post('/v1/bookings')
       .set(auth(member))
       .send({ planId: PULSE_MALQA_3M })
       .expect(201);
-    const booking = created.body as Booking;
-    expect(booking).toMatchObject({ status: 'ISSUED', lockedPrice: 599, offerApplied: true });
-    expect(booking.code).toMatch(/^WZ-[A-HJ-NP-Z2-9]{4}$/);
+    const held = created.body as Booking;
+    expect(held).toMatchObject({ status: 'PENDING_PAYMENT', lockedPrice: 599, offerApplied: true });
+    expect(held.code).toMatch(/^WZ-[A-HJ-NP-Z2-9]{4}$/);
+
+    const unpaid = await ctx
+      .http()
+      .post(`/v1/gym/codes/${held.code}/confirm`)
+      .set(auth(desk))
+      .expect(422);
+    expect(unpaid.body).toMatchObject({ code: 'BOOKING_NOT_PAID' });
+
+    const declined = await ctx
+      .http()
+      .post(`/v1/bookings/${held.id}/pay`)
+      .set(auth(member))
+      .send(DECLINED_CARD)
+      .expect(422);
+    expect(declined.body).toMatchObject({ code: 'PAYMENT_DECLINED' });
+
+    const paid = await ctx
+      .http()
+      .post(`/v1/bookings/${held.id}/pay`)
+      .set(auth(member))
+      .send(MADA)
+      .expect(200);
+    const booking = paid.body as Booking;
+    expect(booking).toMatchObject({ status: 'ISSUED', paymentMethod: 'MADA' });
+    expect(booking.totalAmount).toBeGreaterThanOrEqual(599);
+
+    const twice = await ctx
+      .http()
+      .post(`/v1/bookings/${held.id}/pay`)
+      .set(auth(member))
+      .send(MADA)
+      .expect(409);
+    expect(twice.body).toMatchObject({ code: 'BOOKING_ALREADY_PAID' });
 
     const verified = await ctx
       .http()
@@ -64,6 +117,7 @@ describe('Booking loop (e2e): book → verify → confirm', () => {
       memberFirstName: 'Noura',
       memberMaskedPhone: '05XX XXX 002',
       lockedPrice: 599,
+      paidAmount: booking.totalAmount,
     });
 
     await ctx.http().post(`/v1/gym/codes/${booking.code}/confirm`).set(auth(desk)).expect(200);
@@ -84,38 +138,34 @@ describe('Booking loop (e2e): book → verify → confirm', () => {
   });
 
   it("keeps other branches' staff out", async () => {
-    const created = await ctx
-      .http()
-      .post('/v1/bookings')
-      .set(auth(member))
-      .send({ planId: 'seed_branch_pulse_malqa_m1' })
-      .expect(201);
+    const booking = await bookAndPay('seed_branch_pulse_malqa_m1');
+    const created = { body: booking };
     const manager = await ctx.signIn('hittin.manager@pulse.test');
 
     await ctx
       .http()
       .post('/v1/gym/codes/verify')
       .set(auth(manager))
-      .send({ code: (created.body as Booking).code })
+      .send({ code: created.body.code })
       .expect(404);
     await ctx
       .http()
       .post('/v1/gym/codes/verify')
       .set(auth(member))
-      .send({ code: (created.body as Booking).code })
+      .send({ code: created.body.code })
       .expect(403);
   });
 
-  it('lets the member cancel an issued booking, once', async () => {
-    const created = await ctx
-      .http()
-      .post('/v1/bookings')
-      .set(auth(member))
-      .send({ planId: 'seed_branch_pulse_malqa_m6' })
-      .expect(201);
-    const { id } = created.body as Booking;
+  it('lets the member cancel a paid booking once, with a refund', async () => {
+    const { id } = await bookAndPay('seed_branch_pulse_malqa_m6');
 
-    await ctx.http().post(`/v1/bookings/${id}/cancel`).set(auth(member)).expect(200);
+    const cancelled = await ctx
+      .http()
+      .post(`/v1/bookings/${id}/cancel`)
+      .set(auth(member))
+      .expect(200);
+    expect(cancelled.body).toMatchObject({ status: 'CANCELLED' });
+    expect((cancelled.body as { refundedAt: string | null }).refundedAt).not.toBeNull();
     const again = await ctx.http().post(`/v1/bookings/${id}/cancel`).set(auth(member)).expect(422);
     expect(again.body).toMatchObject({ code: 'BOOKING_CANCELLED' });
   });

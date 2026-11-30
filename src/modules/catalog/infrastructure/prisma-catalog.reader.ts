@@ -41,13 +41,21 @@ type BranchRow = Prisma.BranchGetPayload<{ include: typeof branchInclude }>;
 function toCatalogBranch(row: BranchRow): CatalogBranch {
   return {
     id: row.id,
-    gym: { id: row.gym.id, nameEn: row.gym.nameEn, nameAr: row.gym.nameAr, status: row.gym.status },
+    gym: {
+      id: row.gym.id,
+      nameEn: row.gym.nameEn,
+      nameAr: row.gym.nameAr,
+      status: row.gym.status,
+      brandColor: row.gym.brandColor,
+    },
     district: row.district,
     city: row.city,
     gender: row.gender,
     lat: row.lat,
     lng: row.lng,
     photos: row.photos,
+    gymCoverUrl: row.gym.coverUrl,
+    placeId: row.placeId,
     // The DB CHECK constraint guarantees months ∈ {1,3,6,12}; the guard keeps the type honest.
     plans: row.plans.flatMap((plan) => {
       const { months } = plan;
@@ -62,6 +70,8 @@ function toCatalogBranch(row: BranchRow): CatalogBranch {
           freezeDays: plan.freezeDays,
           refundDays: plan.refundDays,
           verifiedAt: plan.verifiedAt,
+          sourceUrl: plan.sourceUrl,
+          termsKnown: plan.termsKnown,
           offers: plan.offers.map((offer) => ({
             id: offer.id,
             title: offer.title,

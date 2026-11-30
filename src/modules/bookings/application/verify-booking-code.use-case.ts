@@ -16,4 +16,11 @@ export class VerifyBookingCodeUseCase {
     const { booking } = await this.lookup.find(staffUserId, code);
     return toStaffBookingView(booking, this.clock.now());
   }
+
+  /** Front desk by mobile number: the member just says their number, nothing to show. */
+  async byPhone(staffUserId: string, phone: string): Promise<StaffBookingView[]> {
+    const now = this.clock.now();
+    const bookings = await this.lookup.findPaidByPhone(staffUserId, phone, now);
+    return bookings.map((booking) => toStaffBookingView(booking, now));
+  }
 }

@@ -21,6 +21,8 @@ function plan(overrides: Partial<CatalogPlan> = {}): CatalogPlan {
     freezeDays: 7,
     refundDays: 3,
     verifiedAt: day(-5),
+    sourceUrl: null,
+    termsKnown: true,
     offers: [],
     ...overrides,
   };

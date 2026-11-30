@@ -1,5 +1,5 @@
 import { PhoneNumber } from '../../../common/domain/phone-number';
-import { type BookingRecord, type StaffBookingRecord } from './booking-record';
+import { type BookingRecord, type StaffBookingRecord, amountDue } from './booking-record';
 import { effectiveStatus } from './booking-status';
 import {
   type BookingPlaceView,
@@ -9,6 +9,7 @@ import {
 
 function placeView(record: BookingRecord): BookingPlaceView {
   return {
+    gymId: record.place.gymId,
     branchId: record.place.branchId,
     district: record.place.district,
     gymNameEn: record.place.gymNameEn,
@@ -32,12 +33,19 @@ export function toMemberBookingView(record: BookingRecord, now: Date): MemberBoo
     qrPayload: record.code,
     status: effectiveStatus(record, now),
     lockedPrice: record.lockedPrice,
+    joiningFee: record.joiningFee,
+    discount: record.discount,
+    couponCode: record.couponCode,
+    totalAmount: amountDue(record),
     offerApplied: record.offerId !== null,
     planId: record.planId,
     planMonths: record.planMonths,
     expiresAt: record.expiresAt,
     createdAt: record.createdAt,
     confirmedAt: record.confirmedAt,
+    paidAt: record.paidAt,
+    paymentMethod: record.paymentMethod,
+    refundedAt: record.refundedAt,
     place: placeView(record),
   };
 }
@@ -52,6 +60,8 @@ export function toStaffBookingView(record: StaffBookingRecord, now: Date): Staff
     expiresAt: record.expiresAt,
     createdAt: record.createdAt,
     confirmedAt: record.confirmedAt,
+    paidAmount: record.paidAt === null ? null : amountDue(record),
+    paidAt: record.paidAt,
     memberFirstName: record.memberFirstName,
     memberMaskedPhone: maskPhone(record.memberPhone),
     place: placeView(record),

@@ -3,6 +3,7 @@ import { type BookingRecord, type StaffBookingRecord } from '../domain/booking-r
 
 export const bookingInclude = {
   plan: { select: { months: true, branch: { include: { gym: true } } } },
+  coupon: { select: { code: true } },
 } satisfies Prisma.BookingInclude;
 
 export const staffBookingInclude = {
@@ -23,10 +24,18 @@ export function toBookingRecord(row: BookingRow): BookingRecord {
     planMonths: row.plan.months,
     offerId: row.offerId,
     lockedPrice: row.lockedPrice,
+    joiningFee: row.joiningFee,
+    couponId: row.couponId,
+    couponCode: row.coupon?.code ?? null,
+    discount: row.discount,
     status: row.status,
     expiresAt: row.expiresAt,
     createdAt: row.createdAt,
     confirmedAt: row.confirmedAt,
+    paidAt: row.paidAt,
+    paymentMethod: row.paymentMethod,
+    paymentRef: row.paymentRef,
+    refundedAt: row.refundedAt,
     place: {
       branchId: branch.id,
       district: branch.district,

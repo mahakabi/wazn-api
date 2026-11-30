@@ -10,6 +10,13 @@ import { AppConfigModule } from './config/app-config.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { BookingsModule } from './modules/bookings/bookings.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
+import { GymPortalModule } from './modules/gym-portal/gym-portal.module';
+import { GymsModule } from './modules/gyms/gyms.module';
+import { AdminModule } from './modules/admin/admin.module';
+import { IntakeModule } from './modules/intake/intake.module';
+import { DiscoveryModule } from './modules/discovery/discovery.module';
+import { PlacesModule } from './common/infrastructure/places/places.module';
+import { PartnersModule } from './modules/partners/partners.module';
 import { HealthModule } from './modules/health/health.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { SavedModule } from './modules/saved/saved.module';
@@ -22,11 +29,18 @@ import { SettingsModule } from './modules/settings/settings.module';
     RedisModule,
     EmailModule,
     TimeModule,
+    PlacesModule,
     SettingsModule,
     HealthModule,
     ScheduleModule.forRoot(),
     AuthModule,
     CatalogModule,
+    GymsModule,
+    GymPortalModule,
+    PartnersModule,
+    AdminModule,
+    IntakeModule,
+    DiscoveryModule,
     BookingsModule,
     SavedModule,
     ReportsModule,

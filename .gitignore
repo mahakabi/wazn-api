@@ -13,3 +13,6 @@ src/generated/
 
 # Redis snapshot when redis-server is run from this folder
 dump.rdb
+
+# Gym uploads in development (served from /media/uploads)
+public/media/uploads/

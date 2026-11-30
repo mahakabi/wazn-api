@@ -9,12 +9,16 @@ const DECIMAL_BASE = 10;
 @Injectable()
 export class HmacOtpCodec implements OtpCodec {
   private readonly secret: string;
+  private readonly demoCode: string | undefined;
 
   constructor(config: AppConfigService) {
     this.secret = config.get('OTP_SECRET');
+    this.demoCode = config.get('DEMO_OTP_CODE');
   }
 
   generate(length: number): string {
+    // Demo deployments: a known code, so testers can sign in without the mailbox.
+    if (this.demoCode?.length === length) return this.demoCode;
     // randomInt is a CSPRNG; padStart keeps leading zeros (e.g. "004217").
     return String(randomInt(0, DECIMAL_BASE ** length)).padStart(length, '0');
   }

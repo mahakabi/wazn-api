@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { PhoneNumber } from '../../../common/domain/phone-number';
 import { BookingCode } from '../domain/booking-code';
 import { type StaffBookingRecord } from '../domain/booking-record';
 import { BookingNotFoundError } from '../domain/errors/booking-not-found.error';
@@ -32,5 +33,21 @@ export class StaffBookingLookup {
     const membership = booking && membershipFor(memberships, booking.place);
     if (booking === null || membership === null) throw new BookingNotFoundError();
     return { booking, membership };
+  }
+
+  /**
+   * Paid bookings of the member with this mobile number, within the caller's gym/branch only
+   * (bookings at other gyms are left out, as if they didn't exist).
+   */
+  async findPaidByPhone(
+    staffUserId: string,
+    rawPhone: string,
+    now: Date,
+  ): Promise<StaffBookingRecord[]> {
+    const phone = PhoneNumber.parse(rawPhone);
+    const memberships = await this.staff.membershipsOf(staffUserId);
+    if (memberships.length === 0) throw new NotGymStaffError();
+    const bookings = await this.bookings.findPaidByPhone(phone.value, now);
+    return bookings.filter((booking) => membershipFor(memberships, booking.place) !== null);
   }
 }
