@@ -31,6 +31,7 @@ jobs:
       JWT_ACCESS_SECRET: ci-access-secret-0123456789abcdef0123
       JWT_REFRESH_SECRET: ci-refresh-secret-0123456789abcdef012
       OTP_SECRET: ci-otp-secret-0123456789abcdef0123456
+      SEED_DATASET: fixtures
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
