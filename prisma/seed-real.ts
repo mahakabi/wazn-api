@@ -425,13 +425,20 @@ async function upsertRealBranch(
 /** The shared-site dataset: one clearly-named demo gym to book, and real gyms to compare. */
 export async function seedReal(prisma: PrismaClient): Promise<void> {
   await pruneFixtureGyms(prisma, [DEMO_GYM_ID, ...REAL_GYMS.map((gym) => gym.id)]);
+  // The test fixtures' designed posts and banners (offer graphics, reels) never show on the
+  // shared site: gyms post their own photos from the portal.
+  await prisma.gymPost.deleteMany({ where: { id: { startsWith: 'seed_post_' } } });
+  await prisma.gym.updateMany({
+    where: { coverUrl: { startsWith: '/media/covers/' } },
+    data: { coverUrl: null },
+  });
   await prisma.gym.update({
     where: { id: DEMO_GYM_ID },
     data: {
       nameEn: 'Wazn Demo Gym',
       nameAr: 'نادي وزن التجريبي',
       instagram: null,
-      // No dark designed banner: the gym page shows the illustrative photo instead.
+      // No designed banner: the gym page shows a wash of the gym's colour instead.
       coverUrl: null,
       bioEn: 'A demo gym for trying Wazn end to end: book, pay (test card), and check in.',
       bioAr: 'نادٍ تجريبي لتجربة وزن من البداية للنهاية: احجز وادفع ببطاقة تجريبية وسجّل الدخول.',
