@@ -151,6 +151,16 @@ async function seedUsers(): Promise<void> {
     name: 'Admin',
     role: 'ADMIN',
   });
+  // Shared demo admins for the team (they sign in with DEMO_LOGIN_CODE; see .env.example).
+  for (const n of [1, 2]) {
+    await seedUser({
+      id: `seed_user_demo_admin_${n}`,
+      email: `admin${n}@wazn.test`,
+      phone: `+96650000009${n}`,
+      name: `Demo Admin ${n}`,
+      role: 'ADMIN',
+    });
+  }
   for (const user of SEED_USERS) {
     const tag = INBOX_TAGS[user.id];
     const alias = tag === undefined ? null : inboxAlias(tag);
