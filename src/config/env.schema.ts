@@ -38,6 +38,21 @@ export const envSchema = z
     MAIL_FROM: z.string().default('Wazn <no-reply@wazn.local>'),
     /** Brevo API key: send over HTTPS instead of SMTP (needed where SMTP ports are blocked). */
     BREVO_API_KEY: optionalString,
+    // Shared demo accounts: these addresses sign in with this fixed code (no email sent).
+    DEMO_LOGIN_EMAILS: z
+      .string()
+      .default('')
+      .transform((value) =>
+        value
+          .split(',')
+          .map((email) => email.trim().toLowerCase())
+          .filter((email) => email.length > 0),
+      ),
+    DEMO_LOGIN_CODE: z
+      .string()
+      .trim()
+      .regex(/^(\d{6})?$/, 'must be 6 digits')
+      .default(''),
 
     WHATSAPP_TOKEN: optionalString,
     WHATSAPP_PHONE_ID: optionalString,
