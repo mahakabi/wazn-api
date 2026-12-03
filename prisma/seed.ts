@@ -151,14 +151,17 @@ async function seedUsers(): Promise<void> {
     name: 'Admin',
     role: 'ADMIN',
   });
-  // Shared demo admins for the team (they sign in with DEMO_LOGIN_CODE; see .env.example).
-  for (const n of [1, 2]) {
-    await seedUser({
-      id: `seed_user_demo_admin_${n}`,
-      email: `admin${n}@wazn.test`,
-      phone: `+96650000009${n}`,
-      name: `Demo Admin ${n}`,
-      role: 'ADMIN',
+  // SEED_ADMIN_EMAILS (comma-separated): more admins, who sign in with codes sent to their own
+  // inboxes. An address that already has an account is promoted.
+  const admins = (process.env.SEED_ADMIN_EMAILS ?? '')
+    .split(',')
+    .map((email) => email.trim().toLowerCase())
+    .filter((email) => email.includes('@'));
+  for (const email of admins) {
+    await prisma.user.upsert({
+      where: { email },
+      create: { email, name: email.split('@')[0], role: Role.ADMIN },
+      update: { role: Role.ADMIN },
     });
   }
   for (const user of SEED_USERS) {
