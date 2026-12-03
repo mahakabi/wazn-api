@@ -12,7 +12,7 @@ const TIMEOUT_MS = 8000;
 const MAX_BYTES = 1024 * 1024;
 const MAX_REDIRECTS = 3;
 const MAX_TEXT = 12_000;
-const USER_AGENT = 'WaznBot/1.0 (+https://wazn.sa; offer review)';
+const USER_AGENT = 'WaznBot/1.0 (offer review)';
 
 class PrivateAddressError extends Error {}
 
