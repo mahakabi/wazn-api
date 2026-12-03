@@ -432,6 +432,11 @@ export async function seedReal(prisma: PrismaClient): Promise<void> {
     where: { coverUrl: { startsWith: '/media/covers/' } },
     data: { coverUrl: null },
   });
+  // The fixture offer was named after a season; on the shared site it reads plainly.
+  await prisma.offer.updateMany({
+    where: { title: { contains: 'winter', mode: 'insensitive' } },
+    data: { title: '3-month offer' },
+  });
   await prisma.gym.update({
     where: { id: DEMO_GYM_ID },
     data: {

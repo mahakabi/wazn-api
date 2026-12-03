@@ -105,7 +105,7 @@ export const SEED_GYMS: SeedGym[] = [
         offers: [
           {
             months: 3,
-            title: '3 months — winter offer',
+            title: '3-month offer',
             price: 599,
             status: 'LIVE',
             source: 'portal',
