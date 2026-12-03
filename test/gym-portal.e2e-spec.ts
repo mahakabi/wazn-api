@@ -2,9 +2,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { E2eContext } from './e2e-context';
 
-const MEDIA = join(process.cwd(), 'public', 'media', 'posts');
-const JPEG = readFileSync(join(MEDIA, 'pulse-legday.jpg'));
-const MP4 = readFileSync(join(MEDIA, 'pulse-legday.mp4'));
+// Plain test media (a solid-colour photo and a one-second video), not real gym content.
+const FIXTURES = join(process.cwd(), 'test', 'fixtures');
+const JPEG = readFileSync(join(FIXTURES, 'sample.jpg'));
+const MP4 = readFileSync(join(FIXTURES, 'sample.mp4'));
 
 interface Post {
   id: string;
