@@ -123,16 +123,48 @@ async function seedUser(user: SeedUser): Promise<void> {
   });
 }
 
+/**
+ * SEED_INBOX (e.g. someone@gmail.com) gives the demo gym's staff, a member and the admin real
+ * sign-in addresses as plus-aliases of one inbox (someone+owner@gmail.com, …), so each role can
+ * receive its code on the shared site. Without it the fixtures keep their .test addresses.
+ */
+function inboxAlias(tag: string): string | null {
+  const inbox = process.env.SEED_INBOX?.trim().toLowerCase();
+  if (!inbox?.includes('@')) return null;
+  const [local, domain] = inbox.split('@');
+  return `${local}+${tag}@${domain}`;
+}
+
+const INBOX_TAGS: Readonly<Record<string, string>> = {
+  seed_user_pulse_owner: 'owner',
+  seed_user_pulse_manager: 'manager',
+  seed_user_pulse_desk: 'desk',
+};
+
 async function seedUsers(): Promise<void> {
   await seedUser({
     id: 'seed_user_admin',
-    email: (process.env.SEED_ADMIN_EMAIL ?? 'admin@wazn.local').trim().toLowerCase(),
+    email: (process.env.SEED_ADMIN_EMAIL ?? inboxAlias('admin') ?? 'admin@wazn.local')
+      .trim()
+      .toLowerCase(),
     phone: '+966500000001',
     name: 'Admin',
     role: 'ADMIN',
   });
   for (const user of SEED_USERS) {
-    await seedUser(user);
+    const tag = INBOX_TAGS[user.id];
+    const alias = tag === undefined ? null : inboxAlias(tag);
+    await seedUser(alias === null ? user : { ...user, email: alias });
+  }
+  const member = inboxAlias('member');
+  if (member !== null) {
+    await seedUser({
+      id: 'seed_user_inbox_member',
+      email: member,
+      phone: '+966500000090',
+      name: 'Demo Member',
+      role: 'MEMBER',
+    });
   }
 }
 
